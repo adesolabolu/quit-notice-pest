@@ -1,9 +1,9 @@
 {
-  "name": "quit-notice-pest",
+  "name": "pest-control-template",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Quit Notice Pest Control standalone template.",
+  "description": "Adaptable pest control and fumigation website template.",
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",

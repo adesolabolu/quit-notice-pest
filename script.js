@@ -1,8 +1,9 @@
 /* ==========================================================================
-   Quit Notice — interactions
+   GreenShield Pest Control Template — interactions
    - Mobile menu dialog
-   - Pauseable pest ticker
-   - Live "quit notice" builder with WhatsApp handoff and copy-to-clipboard
+   - Pauseable service ticker
+   - Filterable "Our Work" photo gallery + accessible lightbox modal
+   - Live quote estimator with WhatsApp handoff and copy-to-clipboard
    - Form validation synced to :user-invalid for assistive tech
    ========================================================================== */
 
@@ -10,10 +11,11 @@
   "use strict";
 
   /* ------------------------------------------------------------------------
-     Business details — replace these placeholders before launch.
+     Business details — swap these values for your pest control business.
      whatsappNumber must use international format with digits only.
      ------------------------------------------------------------------------ */
   const BUSINESS = {
+    name: "GreenShield Pest Control",
     whatsappNumber: "2348000000000",
     phone: "+2348000000000",
   };
@@ -23,37 +25,37 @@
       label: "Cockroaches",
       low: 25000,
       high: 45000,
-      treatment: "Gel baiting, residual spray and a follow-up visit.",
+      treatment: "Gel baiting, residual spray and entry-point check.",
     },
     rodents: {
       label: "Rats & mice",
       low: 30000,
       high: 55000,
-      treatment: "Trapping, bait stations, an entry-point check and sealing advice.",
+      treatment: "Trapping, tamper-resistant bait stations, entry-point check and sealing advice.",
     },
     fumigation: {
       label: "Full fumigation",
       low: 45000,
       high: 90000,
-      treatment: "Full interior and exterior fumigation, a safety brief and a follow-up visit.",
+      treatment: "Full interior and exterior fumigation with low-odour products and a safety brief.",
     },
     termites: {
       label: "Termites",
       low: 60000,
       high: 120000,
-      treatment: "Colony inspection, soil and timber treatment, and damage advice.",
+      treatment: "Colony inspection, soil and timber barrier treatment, and prevention plan.",
     },
     mosquitoes: {
       label: "Mosquitoes",
       low: 20000,
       high: 40000,
-      treatment: "Larva control, resting-spot misting and a breeding-site check.",
+      treatment: "Larva control, perimeter foliage misting and breeding-site check.",
     },
     bedbugs: {
       label: "Bedbugs",
       low: 35000,
       high: 65000,
-      treatment: "Steam treatment, targeted residual spray, mattress care and a follow-up visit.",
+      treatment: "High-temperature dry steam, targeted residual barrier and mattress care.",
     },
   };
 
@@ -73,7 +75,7 @@
 
   const whatsappLinks = document.querySelectorAll("[data-whatsapp]");
   whatsappLinks.forEach((link) => {
-    const message = link.dataset.waMessage || "Hello Quit Notice, I need help with pests.";
+    const message = link.dataset.waMessage || `Hello ${BUSINESS.name}, I need help with pest control.`;
     link.href = buildWhatsAppUrl(message);
     link.target = "_blank";
     link.rel = "noopener noreferrer";
@@ -104,7 +106,7 @@
 
   if (menuDialog && menuOpenBtn) {
     menuOpenBtn.addEventListener("click", openMenu);
-    menuCloseBtn.addEventListener("click", closeMenu);
+    if (menuCloseBtn) menuCloseBtn.addEventListener("click", closeMenu);
 
     menuDialog.addEventListener("click", (event) => {
       if (event.target === menuDialog) closeMenu();
@@ -121,7 +123,7 @@
   }
 
   /* ------------------------------------------------------------------------
-     Ticker: pause/play control (animation only runs when motion is welcome)
+     Ticker: pause/play control
      ------------------------------------------------------------------------ */
   const ticker = document.querySelector("[data-ticker]");
   const tickerToggle = ticker ? ticker.querySelector("[data-ticker-toggle]") : null;
@@ -133,12 +135,12 @@
       const isPaused = ticker.dataset.paused === "true";
       if (isPaused) {
         delete ticker.dataset.paused;
-        tickerLabel.textContent = "Pause";
+        if (tickerLabel) tickerLabel.textContent = "Pause";
         tickerToggle.setAttribute("aria-label", "Pause scrolling ticker");
         if (tickerIcon) tickerIcon.setAttribute("href", "#icon-pause");
       } else {
         ticker.dataset.paused = "true";
-        tickerLabel.textContent = "Play";
+        if (tickerLabel) tickerLabel.textContent = "Play";
         tickerToggle.setAttribute("aria-label", "Play scrolling ticker");
         if (tickerIcon) tickerIcon.setAttribute("href", "#icon-play");
       }
@@ -146,18 +148,13 @@
   }
 
   /* ------------------------------------------------------------------------
-     Notice builder
+     Quote estimator & booking summary
      ------------------------------------------------------------------------ */
-  const form = document.getElementById("notice-form");
-  if (!form) return;
-
-  // Keep the no-JavaScript fallback destination in step with the config above.
-  form.action = `https://wa.me/${BUSINESS.whatsappNumber}`;
-
-  const deskSection = document.getElementById("eviction-desk");
-  const deskTitle = document.getElementById("desk-title");
+  const form = document.getElementById("quote-form");
+  const quoteSection = document.getElementById("quote");
+  const quoteTitle = document.getElementById("quote-title");
   const formStatus = document.getElementById("form-status");
-  const copyBtn = document.getElementById("copy-notice");
+  const copyBtn = document.getElementById("copy-quote");
   const copyLabel = document.getElementById("copy-label");
   const estimateOutput = document.getElementById("estimate-output");
 
@@ -169,372 +166,496 @@
     treatment: document.getElementById("preview-treatment"),
     when: document.getElementById("preview-when"),
     price: document.getElementById("preview-price"),
-    stamp: document.getElementById("preview-stamp"),
-    stampWord: document.getElementById("preview-stamp-word"),
     status: document.getElementById("preview-status"),
+    state: document.getElementById("summary-state"),
   };
 
-  const pestInputs = Array.from(form.querySelectorAll('input[name="pest"]'));
-  const whenInputs = Array.from(form.querySelectorAll('input[name="when"]'));
-  const propertySelect = document.getElementById("property");
-  const areaSelect = document.getElementById("area");
-  const nameInput = document.getElementById("name");
+  let selectServiceForQuote = () => {};
 
-  function getCheckedValue(inputs, fallback) {
-    return inputs.find((input) => input.checked)?.value ?? fallback;
-  }
+  if (form) {
+    form.action = `https://wa.me/${BUSINESS.whatsappNumber}`;
 
-  function getArea() {
-    const value = areaSelect.value;
-    if (!value) {
-      return { valid: false, phrase: "your area", chat: "Not provided" };
+    const pestInputs = Array.from(form.querySelectorAll('input[name="pest"]'));
+    const whenInputs = Array.from(form.querySelectorAll('input[name="when"]'));
+    const propertySelect = document.getElementById("property");
+    const areaSelect = document.getElementById("area");
+    const nameInput = document.getElementById("name");
+
+    function getCheckedValue(inputs, fallback) {
+      return inputs.find((input) => input.checked)?.value ?? fallback;
     }
-    if (value === "Outside Lagos & Abuja") {
-      return { valid: true, phrase: "an area outside Lagos & Abuja", chat: value };
+
+    function getArea() {
+      const value = areaSelect.value;
+      if (!value) {
+        return { valid: false, label: "Choose your area", chat: "Not provided" };
+      }
+      return { valid: true, label: value, chat: value };
     }
-    return { valid: true, phrase: value, chat: value };
-  }
 
-  function getProperty() {
-    const option = propertySelect.selectedOptions[0];
-    return {
-      label: option?.value ?? "Flat / apartment",
-      phrase: option?.dataset.phrase ?? "a flat or apartment",
-      multiplier: Number.parseFloat(option?.dataset.mult ?? "1") || 1,
-    };
-  }
-
-  function getNoticeState() {
-    const pestKey = getCheckedValue(pestInputs, "cockroach");
-    const pest = PESTS[pestKey] || PESTS.cockroach;
-    const property = getProperty();
-    const area = getArea();
-    const when = getCheckedValue(whenInputs, "Today if possible");
-    const name = nameInput.value.trim().replace(/\s+/g, " ");
-    const nameValid = name.length >= 2;
-
-    const roundToThousand = (value) => Math.round(value / 1000) * 1000;
-    const low = roundToThousand(pest.low * property.multiplier);
-    const high = roundToThousand(pest.high * property.multiplier);
-
-    return {
-      pestKey,
-      pest,
-      property,
-      area,
-      when,
-      name,
-      nameValid,
-      low,
-      high,
-      range: formatRange(low, high),
-      ready: nameValid && area.valid,
-    };
-  }
-
-  function setPlaceholder(el, text, isPlaceholder) {
-    if (!el) return;
-    el.textContent = text;
-    el.classList.toggle("is-placeholder", isPlaceholder);
-  }
-
-  function updateNotice() {
-    const state = getNoticeState();
-
-    setPlaceholder(preview.pest, state.pest.label, false);
-    setPlaceholder(preview.property, state.property.phrase, false);
-    setPlaceholder(preview.area, state.area.phrase, !state.area.valid);
-    setPlaceholder(preview.name, state.nameValid ? state.name : "Your name here", !state.nameValid);
-    setPlaceholder(preview.treatment, state.pest.treatment, false);
-    setPlaceholder(preview.when, state.when, false);
-
-    if (preview.price) preview.price.textContent = state.range;
-    if (estimateOutput) estimateOutput.textContent = state.range;
-
-    if (preview.stamp) {
-      preview.stamp.classList.toggle("stamp--draft", !state.ready);
-      preview.stamp.classList.toggle("stamp--ready", state.ready);
+    function getProperty() {
+      const option = propertySelect.selectedOptions[0];
+      return {
+        label: option?.value ?? "Flat / apartment",
+        multiplier: Number.parseFloat(option?.dataset.mult ?? "1") || 1,
+      };
     }
-    if (preview.stampWord) preview.stampWord.textContent = state.ready ? "READY" : "DRAFT";
-    if (preview.status) preview.status.textContent = state.ready ? "Ready" : "Draft";
 
-    return state;
-  }
+    function getQuoteState() {
+      const pestKey = getCheckedValue(pestInputs, "cockroach");
+      const pest = PESTS[pestKey] || PESTS.cockroach;
+      const property = getProperty();
+      const area = getArea();
+      const when = getCheckedValue(whenInputs, "Today if possible");
+      const name = nameInput.value.trim().replace(/\s+/g, " ");
+      const nameValid = name.length >= 2;
 
-  function buildNoticeMessage() {
-    const state = getNoticeState();
-    return [
-      "QUIT NOTICE — Pest eviction request",
-      "",
-      `Name: ${state.name || "Not provided"}`,
-      `Pest: ${state.pest.label}`,
-      `Property: ${state.property.label}`,
-      `Area: ${state.area.chat}`,
-      `Preferred visit: ${state.when}`,
-      `Indicative range: ${state.range}`,
-      `Treatment: ${state.pest.treatment}`,
-      "",
-      "Please confirm the final price and visit time.",
-      "Sent from the Quit Notice website.",
-    ].join("\n");
-  }
+      const roundToThousand = (value) => Math.round(value / 1000) * 1000;
+      const low = roundToThousand(pest.low * property.multiplier);
+      const high = roundToThousand(pest.high * property.multiplier);
 
-  function setStatus(message) {
-    if (formStatus) formStatus.textContent = message;
-  }
+      return {
+        pestKey,
+        pest,
+        property,
+        area,
+        when,
+        name,
+        nameValid,
+        low,
+        high,
+        range: formatRange(low, high),
+        ready: nameValid && area.valid,
+      };
+    }
 
-  /* Prefill from service cards, business button and footer links */
-  document.querySelectorAll("[data-add-service]").forEach((button) => {
-    button.addEventListener("click", () => {
-      const service = button.dataset.addService;
+    function setPlaceholder(el, text, isPlaceholder) {
+      if (!el) return;
+      el.textContent = text;
+      el.classList.toggle("is-placeholder", isPlaceholder);
+    }
+
+    function updateQuote() {
+      const state = getQuoteState();
+
+      setPlaceholder(preview.pest, state.pest.label, false);
+      setPlaceholder(preview.property, state.property.label, false);
+      setPlaceholder(preview.area, state.area.label, !state.area.valid);
+      setPlaceholder(preview.name, state.nameValid ? state.name : "Your name here", !state.nameValid);
+      setPlaceholder(preview.treatment, state.pest.treatment, false);
+      setPlaceholder(preview.when, state.when, false);
+
+      if (preview.price) preview.price.textContent = state.range;
+      if (estimateOutput) estimateOutput.textContent = state.range;
+
+      if (preview.state) {
+        preview.state.textContent = state.ready ? "Ready" : "Draft";
+        preview.state.classList.toggle("is-ready", state.ready);
+      }
+      if (preview.status) {
+        preview.status.textContent = state.ready ? "Ready to send" : "Fill location & name";
+      }
+
+      return state;
+    }
+
+    function buildQuoteMessage() {
+      const state = getQuoteState();
+      return [
+        `${BUSINESS.name} — Quote Request`,
+        "",
+        `Name: ${state.name || "Not provided"}`,
+        `Service: ${state.pest.label}`,
+        `Property: ${state.property.label}`,
+        `Location: ${state.area.chat}`,
+        `Preferred visit: ${state.when}`,
+        `Estimated range: ${state.range}`,
+        `Scope: ${state.pest.treatment}`,
+        "",
+        "Please confirm final pricing and available visit slots.",
+      ].join("\n");
+    }
+
+    function setStatus(message, linkUrl, linkLabel) {
+      if (!formStatus) return;
+      formStatus.textContent = "";
+      formStatus.append(document.createTextNode(message));
+      if (linkUrl && linkLabel) {
+        formStatus.append(document.createTextNode(" "));
+        const anchor = document.createElement("a");
+        anchor.href = linkUrl;
+        anchor.target = "_blank";
+        anchor.rel = "noopener noreferrer";
+        anchor.textContent = linkLabel;
+        formStatus.append(anchor);
+      }
+    }
+
+    selectServiceForQuote = (service, property) => {
       const targetInput = pestInputs.find((input) => input.value === service);
       if (targetInput) targetInput.checked = true;
 
-      if (button.dataset.property) {
+      if (property) {
         const matchingOption = Array.from(propertySelect.options).find(
-          (option) => option.value === button.dataset.property
+          (option) => option.value === property
         );
         if (matchingOption) propertySelect.value = matchingOption.value;
       }
 
-      const state = updateNotice();
-      const isCommercial = Boolean(button.dataset.property);
+      const state = updateQuote();
       setStatus(
-        isCommercial
-          ? `${state.pest.label} selected for ${state.property.label.toLowerCase()}. Add your area and first name to finish the notice.`
-          : `${state.pest.label} added to your notice. Add your area and first name to finish it.`
+        property
+          ? `${state.pest.label} selected for ${state.property.label.toLowerCase()}. Choose your location and name to finish.`
+          : `${state.pest.label} selected. Choose your location and name to get your quote.`
       );
 
-      if (deskSection) {
-        deskSection.scrollIntoView({
+      if (quoteSection) {
+        quoteSection.scrollIntoView({
           behavior: prefersReducedMotion.matches ? "auto" : "smooth",
           block: "start",
         });
-        if (deskTitle) deskTitle.focus({ preventScroll: true });
+        if (quoteTitle) quoteTitle.focus({ preventScroll: true });
       }
+    };
+
+    /* Prefill from service cards, commercial button and footer links */
+    document.querySelectorAll("[data-add-service]").forEach((button) => {
+      button.addEventListener("click", () => {
+        selectServiceForQuote(button.dataset.addService, button.dataset.property || "");
+      });
     });
-  });
 
-  /* Copy-to-clipboard with a fallback for older browsers */
-  async function copyText(text) {
-    if (navigator.clipboard && window.isSecureContext) {
+    /* Copy-to-clipboard with fallback */
+    async function copyText(text) {
+      if (navigator.clipboard && window.isSecureContext) {
+        try {
+          await navigator.clipboard.writeText(text);
+          return true;
+        } catch (error) {
+          /* Fall through to legacy path */
+        }
+      }
+
+      const helper = document.createElement("textarea");
+      helper.value = text;
+      helper.setAttribute("readonly", "");
+      helper.style.position = "fixed";
+      helper.style.top = "0";
+      helper.style.left = "-9999px";
+      document.body.appendChild(helper);
+      helper.select();
+
+      let copied = false;
       try {
-        await navigator.clipboard.writeText(text);
-        return true;
+        copied = document.execCommand("copy");
       } catch (error) {
-        /* Fall through to the legacy path below. */
+        copied = false;
       }
+      helper.remove();
+      return copied;
     }
 
-    const helper = document.createElement("textarea");
-    helper.value = text;
-    helper.setAttribute("readonly", "");
-    helper.style.position = "fixed";
-    helper.style.top = "0";
-    helper.style.left = "-9999px";
-    document.body.appendChild(helper);
-    helper.select();
+    /* Validation synced to ARIA & :user-invalid */
+    const announcer = document.createElement("div");
+    announcer.className = "sr-only";
+    announcer.setAttribute("aria-live", "polite");
+    document.body.appendChild(announcer);
 
-    let copied = false;
-    try {
-      copied = document.execCommand("copy");
-    } catch (error) {
-      copied = false;
-    }
-    helper.remove();
-    return copied;
-  }
+    let announceTimer;
+    let validationAttempted = false;
+    const announcedFields = new WeakSet();
+    let announcedField = null;
 
-  /* Validation: custom messages + :user-invalid bridge for assistive tech */
+    const labelText = (el) => {
+      const label = el.labels?.[0];
+      return label ? label.textContent.replace(/\s+/g, " ").trim() : "";
+    };
 
-  const announcer = document.createElement("div");
-  announcer.className = "sr-only";
-  announcer.setAttribute("aria-live", "polite");
-  document.body.appendChild(announcer);
+    const linkError = (el, shown) => {
+      const errorId = el.dataset.error;
+      if (!errorId) return;
+      const ids = (el.getAttribute("aria-describedby") || "")
+        .split(/\s+/)
+        .filter((id) => id && id !== errorId);
+      if (shown) ids.push(errorId);
+      if (ids.length) el.setAttribute("aria-describedby", ids.join(" "));
+      else el.removeAttribute("aria-describedby");
+    };
 
-  let announceTimer;
-  let validationAttempted = false;
-  const flaggedFields = new WeakSet();
-  const announcedFields = new WeakSet();
-  let announcedField = null;
+    const announceError = (el) => {
+      const error = el.dataset.error ? document.getElementById(el.dataset.error) : null;
+      if (!error) return;
+      clearTimeout(announceTimer);
+      announcer.textContent = "";
+      announcedField = el;
+      announceTimer = window.setTimeout(() => {
+        announcer.textContent = `${labelText(el)}: ${error.textContent.replace(/\s+/g, " ").trim()}`;
+      }, 500);
+    };
 
-  const labelText = (el) => {
-    const label = el.labels?.[0];
-    return label ? label.textContent.replace(/\s+/g, " ").trim() : "";
-  };
+    const syncAria = (el, announce = false) => {
+      if (!el || !el.matches?.("input, select, textarea")) return;
+      const invalid = validationAttempted ? !el.validity.valid : el.matches(":user-invalid");
+      el.setAttribute("aria-invalid", invalid ? "true" : "false");
 
-  const linkError = (el, shown) => {
-    const errorId = el.dataset.error;
-    if (!errorId) return;
-    const ids = (el.getAttribute("aria-describedby") || "")
-      .split(/\s+/)
-      .filter((id) => id && id !== errorId);
-    if (shown) ids.push(errorId);
-    if (ids.length) el.setAttribute("aria-describedby", ids.join(" "));
-    else el.removeAttribute("aria-describedby");
-  };
+      if (invalid) {
+        if (announce && !announcedFields.has(el)) {
+          announceError(el);
+          announcedFields.add(el);
+        }
+        linkError(el, true);
+      } else {
+        linkError(el, false);
+        announcedFields.delete(el);
+        if (announcedField === el) {
+          clearTimeout(announceTimer);
+          announcer.textContent = "";
+        }
+      }
+    };
 
-  const announceError = (el) => {
-    const error = el.dataset.error ? document.getElementById(el.dataset.error) : null;
-    if (!error) return;
-    clearTimeout(announceTimer);
-    announcer.textContent = "";
-    announcedField = el;
-    announceTimer = window.setTimeout(() => {
-      announcer.textContent = `${labelText(el)}: ${error.textContent.replace(/\s+/g, " ").trim()}`;
-    }, 500);
-  };
+    const controls = Array.from(form.querySelectorAll("input, select, textarea"));
+    controls.forEach((el) => {
+      el.setAttribute("aria-invalid", "false");
+      syncAria(el);
+    });
 
-  const syncAria = (el, announce = false) => {
-    if (!el || !el.matches?.("input, select, textarea")) return;
-    // After a submit or copy attempt, keep every invalid control marked until
-    // it is fixed. Before that, rely on the browser's :user-invalid timing.
-    const invalid = validationAttempted ? !el.validity.valid : el.matches(":user-invalid");
-    el.setAttribute("aria-invalid", invalid ? "true" : "false");
+    form.addEventListener("focusout", (event) => {
+      const el = event.target;
+      if (el instanceof HTMLElement) syncAria(el, true);
+    });
 
-    if (invalid) {
-      if (announce && !announcedFields.has(el)) {
-        announceError(el);
+    form.addEventListener("input", (event) => {
+      const el = event.target;
+      if (!(el instanceof HTMLElement)) return;
+      if (el.hasAttribute("aria-invalid")) syncAria(el);
+      updateQuote();
+    });
+
+    form.addEventListener("change", (event) => {
+      const el = event.target;
+      if (!(el instanceof HTMLElement)) return;
+      syncAria(el, true);
+      updateQuote();
+    });
+
+    form.addEventListener(
+      "invalid",
+      (event) => {
+        const el = event.target;
+        if (!(el instanceof HTMLElement)) return;
+        validationAttempted = true;
         announcedFields.add(el);
-      }
-      linkError(el, true);
-      flaggedFields.add(el);
-    } else {
-      linkError(el, false);
-      flaggedFields.delete(el);
-      announcedFields.delete(el);
-      if (announcedField === el) {
-        clearTimeout(announceTimer);
-        announcer.textContent = "";
-      }
-    }
-  };
-
-  const controls = Array.from(form.querySelectorAll("input, select, textarea"));
-  controls.forEach((el) => {
-    el.setAttribute("aria-invalid", "false");
-    syncAria(el);
-  });
-
-  form.addEventListener("focusout", (event) => {
-    const el = event.target;
-    if (el instanceof HTMLElement) syncAria(el, true);
-  });
-
-  form.addEventListener("input", (event) => {
-    const el = event.target;
-    if (!(el instanceof HTMLElement)) return;
-    if (el.hasAttribute("aria-invalid")) syncAria(el);
-    updateNotice();
-  });
-
-  form.addEventListener("change", (event) => {
-    const el = event.target;
-    if (!(el instanceof HTMLElement)) return;
-    syncAria(el, true);
-    updateNotice();
-  });
-
-  form.addEventListener("invalid", (event) => {
-    const el = event.target;
-    if (!(el instanceof HTMLElement)) return;
-    validationAttempted = true;
-    announcedFields.add(el);
-    syncAria(el);
-  }, true);
-
-  areaSelect.addEventListener("invalid", () => {
-    areaSelect.setCustomValidity(
-      areaSelect.value ? "Choose an area from the list." : "Choose the area where you need service."
+        syncAria(el);
+      },
+      true
     );
-  });
-  areaSelect.addEventListener("change", () => {
-    areaSelect.setCustomValidity("");
-    syncAria(areaSelect);
-  });
 
-  nameInput.addEventListener("invalid", () => {
-    nameInput.setCustomValidity(
-      nameInput.value.trim().length === 0
-        ? "Enter your first name."
-        : "Enter your first name using at least 2 letters."
-    );
-  });
-  nameInput.addEventListener("input", () => {
-    nameInput.setCustomValidity("");
-  });
+    areaSelect.addEventListener("invalid", () => {
+      areaSelect.setCustomValidity(
+        areaSelect.value ? "Choose an area from the list." : "Choose the area where you need service."
+      );
+    });
+    areaSelect.addEventListener("change", () => {
+      areaSelect.setCustomValidity("");
+      syncAria(areaSelect);
+    });
 
-  function validateName() {
-    const trimmed = nameInput.value.trim();
-    if (trimmed.length < 2) {
-      nameInput.setCustomValidity("Enter your first name using at least 2 letters.");
-      return false;
+    nameInput.addEventListener("invalid", () => {
+      nameInput.setCustomValidity(
+        nameInput.value.trim().length === 0
+          ? "Enter your name."
+          : "Enter your name using at least 2 letters."
+      );
+    });
+    nameInput.addEventListener("input", () => {
+      nameInput.setCustomValidity("");
+    });
+
+    function validateName() {
+      const trimmed = nameInput.value.trim();
+      if (trimmed.length < 2) {
+        nameInput.setCustomValidity("Enter your name using at least 2 letters.");
+        return false;
+      }
+      nameInput.setCustomValidity("");
+      return true;
     }
-    nameInput.setCustomValidity("");
-    return true;
-  }
 
-  // Validate on demand for both submit and copy, mark every invalid control
-  // and let the browser surface its message and move focus to the first one.
-  function validateForm() {
-    const nameOk = validateName();
-    const fieldsOk = form.checkValidity();
-    controls.forEach((el) => syncAria(el));
-
-    if (!nameOk || !fieldsOk) {
-      validationAttempted = true;
+    function validateForm() {
+      const nameOk = validateName();
+      const fieldsOk = form.checkValidity();
       controls.forEach((el) => syncAria(el));
-      form.reportValidity();
-      return false;
+
+      if (!nameOk || !fieldsOk) {
+        validationAttempted = true;
+        controls.forEach((el) => syncAria(el));
+        form.reportValidity();
+        return false;
+      }
+
+      return true;
     }
 
-    return true;
-  }
-
-  /* Submit: open WhatsApp with a ready-to-send notice */
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-
-    if (!validateForm()) return;
-
-    const state = getNoticeState();
-    if (!state.ready) {
-      updateNotice();
-      return;
-    }
-
-    const url = buildWhatsAppUrl(buildNoticeMessage());
-    setStatus("Opening WhatsApp with your notice ready to send.");
-
-    const newWindow = window.open(url, "_blank");
-    if (newWindow) {
-      newWindow.opener = null;
-    } else {
-      window.location.href = url;
-    }
-  });
-
-  /* Copy: same notice text, ready for email or any chat app */
-  let copyResetTimer;
-  if (copyBtn) {
-    copyBtn.addEventListener("click", async () => {
+    /* Submit: trigger safe anchor handoff to WhatsApp + inline link fallback */
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
       if (!validateForm()) return;
 
-      const copied = await copyText(buildNoticeMessage());
-      if (copied) {
-        if (copyLabel) copyLabel.textContent = "Copied!";
-        setStatus("Notice copied. Paste it into WhatsApp, email or any chat.");
-      } else {
-        setStatus("Could not copy automatically. Select the notice text and copy it instead.");
+      const state = getQuoteState();
+      if (!state.ready) {
+        updateQuote();
+        return;
       }
 
-      window.clearTimeout(copyResetTimer);
-      copyResetTimer = window.setTimeout(() => {
-        if (copyLabel) copyLabel.textContent = "Copy notice";
-      }, 2400);
+      const url = buildWhatsAppUrl(buildQuoteMessage());
+      setStatus("Your quote is ready to send.", url, "Open WhatsApp →");
+
+      const link = document.createElement("a");
+      link.href = url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.click();
     });
+
+    /* Copy summary to clipboard */
+    let copyResetTimer;
+    if (copyBtn) {
+      copyBtn.addEventListener("click", async () => {
+        if (!validateForm()) return;
+
+        const copied = await copyText(buildQuoteMessage());
+        if (copied) {
+          if (copyLabel) copyLabel.textContent = "Copied!";
+          setStatus("Quote summary copied. Paste it into WhatsApp, email or SMS.");
+        } else {
+          setStatus("Could not copy automatically. Please copy from the summary card.");
+        }
+
+        window.clearTimeout(copyResetTimer);
+        copyResetTimer = window.setTimeout(() => {
+          if (copyLabel) copyLabel.textContent = "Copy summary";
+        }, 2400);
+      });
+    }
+
+    updateQuote();
   }
 
-  /* Initial paint */
-  updateNotice();
+  /* ------------------------------------------------------------------------
+     Our Work: category filter + native <dialog> lightbox
+     ------------------------------------------------------------------------ */
+  const workGrid = document.getElementById("work-grid");
+  const filterButtons = Array.from(document.querySelectorAll("[data-work-filter]"));
+  const workCards = workGrid ? Array.from(workGrid.querySelectorAll(".work-card")) : [];
+
+  const lightbox = document.getElementById("work-lightbox");
+  const lightboxImg = document.getElementById("lightbox-img");
+  const lightboxMeta = document.getElementById("lightbox-meta");
+  const lightboxTitle = document.getElementById("lightbox-title");
+  const lightboxSummary = document.getElementById("lightbox-summary");
+  const lightboxClose = lightbox ? lightbox.querySelector("[data-lightbox-close]") : null;
+  const lightboxPrev = lightbox ? lightbox.querySelector("[data-lightbox-prev]") : null;
+  const lightboxNext = lightbox ? lightbox.querySelector("[data-lightbox-next]") : null;
+  const lightboxBook = document.getElementById("lightbox-book");
+
+  let activeCards = workCards;
+  let currentIndex = 0;
+
+  filterButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const category = btn.dataset.workFilter || "all";
+
+      filterButtons.forEach((other) => {
+        const isCurrent = other === btn;
+        other.classList.toggle("is-active", isCurrent);
+        other.setAttribute("aria-pressed", isCurrent ? "true" : "false");
+      });
+
+      activeCards = [];
+      workCards.forEach((card) => {
+        const match = category === "all" || card.dataset.workCategory === category;
+        card.hidden = !match;
+        if (match) activeCards.push(card);
+      });
+    });
+  });
+
+  function renderLightbox(index) {
+    if (!activeCards.length || !lightbox) return;
+    currentIndex = (index + activeCards.length) % activeCards.length;
+    const card = activeCards[currentIndex];
+    const img = card.querySelector("img");
+
+    if (lightboxImg && img) {
+      lightboxImg.src = img.currentSrc || img.src;
+      lightboxImg.alt = img.alt;
+    }
+    if (lightboxMeta) lightboxMeta.textContent = card.dataset.workMeta || "";
+    if (lightboxTitle) lightboxTitle.textContent = card.dataset.workTitle || "";
+    if (lightboxSummary) lightboxSummary.textContent = card.dataset.workSummary || "";
+    if (lightboxBook) {
+      lightboxBook.dataset.service = card.dataset.workService || "fumigation";
+      lightboxBook.dataset.property =
+        card.dataset.workCategory === "commercial" ? "Restaurant / hotel" : "";
+    }
+  }
+
+  function openLightbox(card) {
+    if (!lightbox) return;
+    const idx = activeCards.indexOf(card);
+    renderLightbox(idx >= 0 ? idx : 0);
+
+    if (typeof lightbox.showModal === "function") {
+      lightbox.showModal();
+    } else {
+      lightbox.setAttribute("open", "");
+    }
+    document.documentElement.classList.add("menu-open");
+  }
+
+  function closeLightbox() {
+    if (!lightbox || !lightbox.open) return;
+    lightbox.close();
+  }
+
+  workCards.forEach((card) => {
+    const trigger = card.querySelector(".work-card__trigger");
+    if (trigger) {
+      trigger.addEventListener("click", () => openLightbox(card));
+    }
+  });
+
+  if (lightbox) {
+    if (lightboxClose) lightboxClose.addEventListener("click", closeLightbox);
+    if (lightboxPrev) lightboxPrev.addEventListener("click", () => renderLightbox(currentIndex - 1));
+    if (lightboxNext) lightboxNext.addEventListener("click", () => renderLightbox(currentIndex + 1));
+
+    lightbox.addEventListener("click", (event) => {
+      if (event.target === lightbox) closeLightbox();
+    });
+
+    lightbox.addEventListener("close", () => {
+      document.documentElement.classList.remove("menu-open");
+    });
+
+    lightbox.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        renderLightbox(currentIndex - 1);
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        renderLightbox(currentIndex + 1);
+      }
+    });
+
+    if (lightboxBook) {
+      lightboxBook.addEventListener("click", () => {
+        const service = lightboxBook.dataset.service || "fumigation";
+        const property = lightboxBook.dataset.property || "";
+        closeLightbox();
+        selectServiceForQuote(service, property);
+      });
+    }
+  }
 })();

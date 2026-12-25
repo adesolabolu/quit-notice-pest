@@ -53,5 +53,5 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`Quit Notice Pest Control running at http://${HOST}:${PORT}`);
+  console.log(`GreenShield Pest Control template running at http://${HOST}:${PORT}`);
 });
